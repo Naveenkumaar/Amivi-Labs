@@ -1,0 +1,15 @@
+:root { --brand: #5b2a86; --ink: #14101c; --soft: #f4effa; }
+body { background: #faf8fc; color: var(--ink); }
+.brand-nav { background: var(--ink); border-bottom: 3px solid var(--brand); }
+.brand-nav .nav-link.active { color: #fff; border-bottom: 2px solid #b48be0; }
+.notice { background: var(--soft); border-bottom: 1px solid #e0d4f0; }
+.btn-brand { background: var(--brand); color: #fff; border: 0; padding: .45rem 1.4rem; }
+.btn-brand:hover { background: #46206a; color: #fff; }
+.card-header { background: #fff; }
+.step { display: inline-block; width: 1.4rem; height: 1.4rem; line-height: 1.4rem; text-align: center; border-radius: 50%; background: var(--brand); color: #fff; font-size: .75rem; }
+.flow { list-style: none; counter-reset: s; padding: 0; }
+.flow li { counter-increment: s; display: flex; gap: 1rem; align-items: baseline; padding: .6rem 0 .6rem 2.4rem; position: relative; border-bottom: 1px solid #e8e0f3; }
+.flow li::before { content: counter(s); position: absolute; left: 0; top: .6rem; width: 1.6rem; height: 1.6rem; line-height: 1.6rem; text-align: center; border-radius: 50%; background: var(--brand); color: #fff; font-size: .8rem; }
+.flow strong { min-width: 14rem; }
+.flow span { color: #4a4458; }
+code { color: var(--brand); }

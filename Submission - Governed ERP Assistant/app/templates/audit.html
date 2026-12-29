@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Audit log</h1>
+  <div>
+    <span class="badge {{ 'text-bg-success' if intact else 'text-bg-danger' }}">chain {{ 'intact' if intact else 'broken' }}</span>
+    <a class="btn btn-sm btn-outline-dark ms-2" href="/audit?tamper=1">Edit a copy and check</a>
+  </div>
+</div>
+{% if tamper %}
+<div class="alert alert-warning">
+  Edited the first row of a copy. Original: <strong>{{ 'intact' if tamper.before else 'broken' }}</strong>.
+  Edited copy: <strong>{{ 'intact' if tamper.after else 'broken' }}</strong>. Each row holds the hash of the row before it, so an edit shows.
+</div>
+{% endif %}
+<p class="small text-muted">Last row hash (kept in a write-once store in production, so a dropped final row is also caught): <code>{{ head }}</code></p>
+<div class="table-responsive">
+<table class="table table-sm table-striped small">
+  <thead><tr><th>#</th><th>Event</th><th>Detail</th><th>Hash</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td><span class="badge text-bg-dark">{{ r.event }}</span></td>
+      <td>
+        {% if r.event == 'question' %}{{ r.user }} · {{ r.role }} · {{ r.tenant }} — {{ r.text }}
+        {% elif r.event == 'tool_call' %}{{ r.id }} {{ r.decision }} — {{ r.call }}
+        {% elif r.event == 'validation' %}ok={{ r.ok }} {{ r.problems }}
+        {% elif r.event == 'answer' %}{{ r.text.status }} — {{ r.text.answer }}
+        {% elif r.event == 'model_error' %}{{ r.error }}
+        {% else %}{{ r.token }}{% endif %}
+      </td>
+      <td><code>{{ r.hash[:10] }}</code></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="text-muted">Nothing logged yet. Ask a question first.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

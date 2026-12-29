@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Governed assistant{% endblock %}</title>
+  <link rel="stylesheet" href="/static/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<nav class="navbar navbar-expand navbar-dark brand-nav">
+  <div class="container">
+    <span class="navbar-brand fw-semibold">Governed assistant</span>
+    <div class="navbar-nav">
+      <a class="nav-link {{ 'active' if page == '/' }}" href="/">Ask</a>
+      <a class="nav-link {{ 'active' if page == '/audit' }}" href="/audit">Audit log</a>
+      <a class="nav-link {{ 'active' if page == '/design' }}" href="/design">Design and risks</a>
+    </div>
+  </div>
+</nav>
+<div class="notice py-2">
+  <div class="container small">
+    <strong>Stand-in in use:</strong> the planner on this page is offline and scripted, with no AI model attached.
+    Sign-in rules, tool gate, answer checks and audit log are the real code.
+  </div>
+</div>
+<main class="container py-4">{% block body %}{% endblock %}</main>
+</body>
+</html>

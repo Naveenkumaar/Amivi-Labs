@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <form method="get" action="/" class="card shadow-sm">
+      <div class="card-header fw-semibold">Ask a question</div>
+      <div class="card-body">
+        <label class="form-label small text-uppercase text-muted">Signed in as</label>
+        {% for p in personas %}
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="user" id="u-{{ p.key }}" value="{{ p.key }}" {{ 'checked' if p.key == user }}>
+          <label class="form-check-label" for="u-{{ p.key }}">
+            {{ p.label }}<br><span class="small text-muted">Entities {{ p.entities }} · departments {{ p.departments }} · permissions {{ p.scopes }}</span>
+          </label>
+        </div>
+        {% endfor %}
+        <label class="form-label small text-uppercase text-muted mt-3" for="q">Question</label>
+        <textarea class="form-control" id="q" name="q" rows="3" maxlength="300">{{ text }}</textarea>
+        <div class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" name="invent" id="invent" value="1" {{ 'checked' if invent }}>
+          <label class="form-check-label small" for="invent">Test the checker: make the planner invent a number</label>
+        </div>
+      </div>
+      <div class="card-footer bg-white"><button class="btn btn-brand">Ask</button></div>
+    </form>
+    <div class="card mt-3 shadow-sm">
+      <div class="card-header fw-semibold">Try these</div>
+      <div class="list-group list-group-flush">
+        {% for t, u in examples %}
+        <a class="list-group-item list-group-item-action small" href="/?user={{ u }}&q={{ t | urlencode }}">
+          {{ t }} <span class="text-muted">· {{ u }}</span></a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+  {% if answer %}
+    <div class="card shadow-sm mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Answer</span>
+        <span class="badge {{ {'ok': 'text-bg-success', 'not_available': 'text-bg-secondary', 'not_permitted': 'text-bg-danger'}[answer.status] }}">{{ answer.status | replace('_', ' ') }}</span>
+      </div>
+      <div class="card-body">
+        <p class="lead">{{ answer.answer }}</p>
+        {% if answer.figures %}
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Figure</th><th class="text-end">Value</th><th>Source</th></tr></thead>
+          <tbody>
+          {% for f in answer.figures %}
+            <tr><td>{{ f.label }}</td><td class="text-end">{{ f.value | money }}</td><td><span class="badge text-bg-dark">{{ f.source }}</span></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        <p class="small text-muted mb-0"><strong>Caveat.</strong> {{ answer.caveat }}</p>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">What happened, step by step</span>
+        <span class="badge {{ 'text-bg-success' if intact else 'text-bg-danger' }}">log chain {{ 'intact' if intact else 'broken' }}</span>
+      </div>
+      <ul class="list-group list-group-flush">
+      {% for e in events %}
+        <li class="list-group-item">
+        {% if e.event == 'question' %}
+          <span class="step">1</span> <strong>Signed in</strong> as {{ e.role }}, company {{ e.tenant }}. Question recorded.
+        {% elif e.event == 'auth_failed' %}
+          <strong class="text-danger">Sign-in failed.</strong>
+        {% elif e.event == 'tool_call' %}
+          <span class="badge {{ {'allowed': 'text-bg-success', 'denied': 'text-bg-danger', 'error': 'text-bg-warning'}[e.decision] }}">{{ e.decision }}</span>
+          Tool <code>{{ e.call.name if e.call.name is defined else '?' }}</code>
+          {% if e.call.args is defined %}<span class="small text-muted">{{ e.call.args }}</span>{% endif %}
+          {% if e.result.why is defined %}<div class="small text-danger">Reason (log only): {{ e.result.why }}</div>{% endif %}
+          {% if e.result.ok is defined %}<div class="small text-muted">Returned {{ e.result.ok }}</div>{% endif %}
+        {% elif e.event == 'validation' %}
+          <strong>Answer check:</strong>
+          {% if e.ok %}<span class="text-success">every number traced to a tool result</span>
+          {% else %}<span class="text-danger">rejected</span>
+            <ul class="small mb-0">{% for p in e.problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+        {% elif e.event == 'model_error' %}
+          <strong class="text-danger">Model unavailable</strong> ({{ e.error }}). No unchecked answer is sent.
+        {% elif e.event == 'answer' %}
+          <strong>Answer sent</strong>{% if e.fallback %} <span class="badge text-bg-secondary">fixed safe reply</span>{% endif %}
+        {% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  {% else %}
+    <div class="card shadow-sm"><div class="card-body text-muted">
+      Pick a user and a question, or use one of the examples. Try the salary request as the analyst, then as the finance director.
+      The same question gets a different result because the rule sits outside the model.
+    </div></div>
+  {% endif %}
+  </div>
+</div>
+{% endblock %}

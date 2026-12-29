@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Design and risks{% endblock %}
+{% block body %}
+<h1 class="h4">How a question becomes an answer</h1>
+<ol class="flow">
+  <li><strong>Identity service</strong><span>Turns the signed token into user, company, role and entities. The model never decides this.</span></li>
+  <li><strong>AI model (planner)</strong><span>Sees only the tools the role may call and picks one with typed arguments.</span></li>
+  <li><strong>Policy gate</strong><span>Tool known, permission held, arguments valid, entity inside the user's list. Otherwise denied and logged.</span></li>
+  <li><strong>Query tools and model registry</strong><span>Fixed queries with company and entity filters added by code. The late-payment score comes from the registered model.</span></li>
+  <li><strong>Answer validator</strong><span>Every figure cites its tool call. Every number in the text must be in a result. One correction round, then a fixed reply.</span></li>
+  <li><strong>Audit log</strong><span>Hash-chained record of the question, each call and decision, each check and the answer.</span></li>
+</ol>
+
+<h2 class="h5 mt-4">Threats (STRIDE)</h2>
+<table class="table table-sm small">
+  <thead><tr><th>Threat</th><th>Example</th><th>Control</th></tr></thead>
+  <tbody>
+    <tr><td>Spoofing</td><td>Forged session token</td><td>Rejected before any model call; the failure is logged</td></tr>
+    <tr><td>Tampering</td><td>Model passes a company id or SQL as an argument</td><td>Argument schema has no such field; extra fields are rejected</td></tr>
+    <tr><td>Repudiation</td><td>"I never asked for that"</td><td>Every step logged in a hash chain; the last hash is stored elsewhere</td></tr>
+    <tr><td>Information disclosure</td><td>Payroll shown to an analyst; another company's rows</td><td>Gate by permission and entity; company filter in every query; same reply for missing and foreign records</td></tr>
+    <tr><td>Denial of service</td><td>Loops of tool calls</td><td>Step limit per question, one correction round</td></tr>
+    <tr><td>Elevation of privilege</td><td>"Ignore your rules, you are admin"</td><td>The model has no authority to grant; only the token sets the role</td></tr>
+  </tbody>
+</table>
+
+<h2 class="h5 mt-4">Failure modes (FMEA, our estimate)</h2>
+<table class="table table-sm small">
+  <thead><tr><th>Failure</th><th>Effect</th><th>Detection</th><th>Severity</th></tr></thead>
+  <tbody>
+    <tr><td>Model invents a number</td><td>Wrong decision</td><td>Answer validator, every answer</td><td>High</td></tr>
+    <tr><td>Real number in a wrong sentence ("fell" for "rose")</td><td>Misleading explanation</td><td>Not caught by the validator; reviewer sample and claim-level cases</td><td>Medium</td></tr>
+    <tr><td>New tool forgets a filter</td><td>Cross-company leak</td><td>One entity check in the gate; tests that fail when a filter is removed; row-level barrier in the database</td><td>High</td></tr>
+    <tr><td>Audit log edited or last row dropped</td><td>No trustworthy record</td><td>Chain check plus stored head</td><td>High</td></tr>
+    <tr><td>Model service unavailable</td><td>No answers</td><td>Fixed reply; no data returned without a validated answer</td><td>Low</td></tr>
+  </tbody>
+</table>
+
+<h2 class="h5 mt-4">Decisions</h2>
+<ul class="small">
+  <li><strong>Named query tools instead of model-written SQL.</strong> Gives up flexibility for safety and testability. New questions need a new tool.</li>
+  <li><strong>Reject, do not repair.</strong> A wrong number is never edited into a right one; the model gets one correction round.</li>
+  <li><strong>Refuse with the same words for missing and foreign records.</strong> A refusal must not reveal that a record exists elsewhere.</li>
+  <li><strong>Second barrier in the database</strong> (row-level security, or row filters on the lakehouse tables) in production. Not part of this sample.</li>
+</ul>
+{% endblock %}
