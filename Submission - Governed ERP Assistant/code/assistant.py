@@ -174,13 +174,14 @@ def ask(question: str, token: str, llm, audit: Audit, max_steps=8) -> Answer:
         log("auth_failed", token=str(token)[:6] + "..."); log("answer", text=NO_ACCESS.model_dump()); return NO_ACCESS
     log("question", user=p.user_id, tenant=p.tenant_id, role=p.role, text=question)
     msgs, facts, used, calls, attempts = [{"role": "user", "content": question}], {}, [], 0, 0
-    visible_tools = [t.name for t in TOOLS.values() if t.scope in ROLE_SCOPES[p.role]]  # LLM only sees what it may call
+    visible_tools = [t.name for t in TOOLS.values() if t.scope in ROLE_SCOPES.get(p.role, set())]  # LLM only sees what it may call; unknown role = nothing
     for _ in range(max_steps):
         try: out = dict(llm(msgs, visible_tools) or {})
         except Exception as e: log("model_error", error=type(e).__name__); break    # outage or garbage: fixed reply below, never a crash
         if "tool_call" in out:
             calls += 1; cid = f"call_{calls}"    # numbered per call, so a failed call never shares an id
-            res = run_tool(p, out["tool_call"])
+            try: res = run_tool(p, out["tool_call"])
+            except Exception as e: log("tool_call", id=cid, call=out["tool_call"], decision="error", result={"error": "tool_failed", "why": type(e).__name__}); break   # database or ML model down: fixed reply
             decision = "denied" if res.get("error") == "not_permitted" else "error" if "error" in res else "allowed"
             log("tool_call", id=cid, call=out["tool_call"], decision=decision, result=res)
             if "ok" in res: facts[cid] = res["ok"]
