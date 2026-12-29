@@ -1,6 +1,8 @@
 """Behaviour tests. A scripted fake LLM stands in for the model, including a hostile one.
 Mock data repeats entity ids across tenants, so removing a tenant filter breaks a test."""
+import dataclasses, sqlite3
 import pytest
+import assistant
 from assistant import Audit, ask, run_tool, authenticate, validate, Answer, Figure, SAFE
 
 def script(*steps, seen=None):
@@ -184,6 +186,18 @@ def test_model_outage_or_broken_output_ends_in_the_fixed_reply_and_is_logged():
     a = Audit(); assert ask("margin?", "tok-cfo-t1", down, a) == SAFE
     assert [r["event"] for r in a.rows] == ["question", "model_error", "answer"] and a.verify()
     b = Audit(); assert ask("margin?", "tok-cfo-t1", script(None, None), b) == SAFE and b.rows[-1]["event"] == "answer"
+
+def test_a_database_failure_ends_in_the_fixed_reply_and_is_logged(monkeypatch):
+    closed = sqlite3.connect(":memory:"); closed.close(); monkeypatch.setattr(assistant, "db", closed)
+    a = Audit(); assert ask("margin?", "tok-cfo-t1", script(MAR), a) == SAFE                    # the model is not asked again
+    assert [r["event"] for r in a.rows] == ["question", "tool_call", "answer"] and a.verify()
+    assert a.rows[1]["decision"] == "error" and a.rows[1]["result"]["why"] == "ProgrammingError"
+
+def test_a_role_with_no_permissions_is_refused_and_logged(monkeypatch):
+    monkeypatch.setitem(assistant.TOKENS, "tok-new", dataclasses.replace(authenticate("tok-cfo-t1"), role="intern"))
+    seen = []; a = Audit()
+    ans = ask("margin?", "tok-new", script(MAR, final("Not permitted.", status="not_permitted"), seen=seen), a)
+    assert ans.status == "not_permitted" and seen[0] == [] and a.rows[1]["decision"] == "denied"
 
 def test_late_payment_tool_checks_the_entity_and_takes_no_other_argument():
     assert "ok" in gate("tok-cfo-t1", "late_payment_risk", customer_id="C200")
