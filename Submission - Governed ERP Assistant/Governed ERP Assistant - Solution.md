@@ -30,7 +30,7 @@ question + session token
 
 ## 2. Code
 
-`assistant.py` (200 lines): identity and permissions, three tools (margin query, payroll query, late-payment model), the gate, answer schema and validator, audit log, loop. The other files test or demonstrate it. Run `python -m pytest -q` in `code/`.
+`assistant.py` (209 lines): identity and permissions, three tools (margin query, payroll query, late-payment model), the gate, answer schema and validator, audit log, loop. The other files test or demonstrate it. Run `python -m pytest -q` in `code/`.
 
 ## 3. Explanation
 

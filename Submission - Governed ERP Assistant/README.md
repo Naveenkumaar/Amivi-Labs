@@ -1,6 +1,6 @@
 # Governed ERP assistant: code
 
-The core is `code/assistant.py` (200 lines). Everything else checks or demonstrates it.
+The core is `code/assistant.py` (209 lines). Everything else checks or demonstrates it.
 
 | File | What it is |
 |---|---|

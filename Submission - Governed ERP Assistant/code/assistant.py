@@ -49,18 +49,18 @@ INSERT INTO customers VALUES ('t1','e1','C100',34),('t1','e2','C200',10),('t2','
 # ---------- 3. Tools: typed args, one scope each; tenant and entities are injected ----------
 class Tool(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
-    name: str; scope: str; args: type[BaseModel]; fn: Callable
+    name: str; scope: str; args: type[BaseModel]; fn: Callable; description: str
 TOOLS: dict[str, Tool] = {}
-def tool(name, scope, args):
-    def reg(fn): TOOLS[name] = Tool(name=name, scope=scope, args=args, fn=fn); return fn
+def tool(name, scope, args, description):
+    def reg(fn): TOOLS[name] = Tool(name=name, scope=scope, args=args, fn=fn, description=description); return fn
     return reg
 
 class Period(BaseModel, extra="forbid"):        # extra="forbid": a "tenant_id" argument is rejected
-    period: str = Field(pattern=r"^\d{4}-\d{2}$")
-    entity_id: str | None = None
-    department: str | None = Field(default=None, pattern=r"^[a-z_]{1,20}$")
+    period: str = Field(pattern=r"^\d{4}-\d{2}$", description="One calendar month, written YYYY-MM, e.g. 2026-03.")
+    entity_id: str | None = Field(default=None, description="One entity the user may see. Omit to cover all of them.")
+    department: str | None = Field(default=None, pattern=r"^[a-z_]{1,20}$", description="One department the user may see, e.g. retail. Omit to cover all of them.")
 class Customer(BaseModel, extra="forbid"):
-    customer_id: str = Field(pattern=r"^C\d{1,6}$")
+    customer_id: str = Field(pattern=r"^C\d{1,6}$", description="Customer id: C followed by up to 6 digits, e.g. C100.")
 
 def visible(p: Principal, a):                    # the entities and departments a query may touch
     return sorted({a.entity_id} if a.entity_id else p.entities), sorted({a.department} if a.department else p.departments)
@@ -70,7 +70,10 @@ def scoped_sum(p, table, col, scope, where, params):
     q = f"SELECT SUM({col}) FROM {table} WHERE tenant_id=? AND entity_id IN ({mark(ents)}) AND department IN ({mark(deps)}) AND {where}"
     return db.execute(q, [p.tenant_id, *ents, *deps, *params]).fetchone()[0]
 
-@tool("gross_margin", "ledger:read", Period)    # SQL tool: fixed query, parameters only, no LLM-written SQL
+@tool("gross_margin", "ledger:read", Period,    # SQL tool: fixed query, parameters only, no LLM-written SQL
+      "Revenue, cost of goods sold and gross margin % for one month, from the ledger, over the entities and departments "
+      "the user may see. Returns revenue, cogs and gross_margin_pct; call once per month to compare months. "
+      "Returns not_available when the month has no revenue. It shows what the figures were, not why they moved.")
 def gross_margin(p, a: Period):
     scope = visible(p, a)
     rev = scoped_sum(p, "ledger", "amount", scope, "period=? AND account='revenue'", [a.period])
@@ -78,7 +81,9 @@ def gross_margin(p, a: Period):
     if not rev or cogs is None: raise NotAvailable(f"no ledger revenue for {a.period}")
     return {"revenue": rev, "cogs": cogs, "gross_margin_pct": round(100 * (rev - cogs) / rev, 1)}
 
-@tool("payroll_total", "payroll:read", Period)
+@tool("payroll_total", "payroll:read", Period,
+      "Total payroll cost for one month over the entities and departments the user may see. Returns payroll_total only, "
+      "never pay per person. Entities with no payroll rows add nothing. Returns not_available when the month has no data.")
 def payroll_total(p, a: Period):                 # note: totals only the entities that have rows
     tot = scoped_sum(p, "payroll", "total", visible(p, a), "period=?", [a.period])
     if tot is None: raise NotAvailable(f"no payroll data for {a.period}")
@@ -87,7 +92,10 @@ def payroll_total(p, a: Period):                 # note: totals only the entitie
 def late_model(avg_days_late):                  # stand-in for the registered MLflow model (alias: production)
     return 1 / (1 + math.exp(-(0.08 * avg_days_late - 2)))
 
-@tool("late_payment_risk", "ml:read", Customer)  # ML tool: the LLM picks the customer, never the features
+@tool("late_payment_risk", "ml:read", Customer,  # ML tool: the LLM picks the customer, never the features
+      "Probability (%) that one customer pays late, from the registered model named in the result. Returns "
+      "late_payment_probability_pct and model; quote the model name with the figure. A customer that does not exist "
+      "and one outside the user's entities both return not_available. It is a probability, not a prediction of fact.")
 def late_payment_risk(p, a: Customer):
     ents = sorted(p.entities)                    # ownership check BEFORE the model sees the customer
     row = db.execute(f"SELECT avg_days_late FROM customers WHERE tenant_id=? AND customer_id=? "
@@ -174,7 +182,8 @@ def ask(question: str, token: str, llm, audit: Audit, max_steps=8) -> Answer:
         log("auth_failed", token=str(token)[:6] + "..."); log("answer", text=NO_ACCESS.model_dump()); return NO_ACCESS
     log("question", user=p.user_id, tenant=p.tenant_id, role=p.role, text=question)
     msgs, facts, used, calls, attempts = [{"role": "user", "content": question}], {}, [], 0, 0
-    visible_tools = [t.name for t in TOOLS.values() if t.scope in ROLE_SCOPES.get(p.role, set())]  # LLM only sees what it may call; unknown role = nothing
+    visible_tools = [{"name": t.name, "description": t.description, "input_schema": t.args.model_json_schema()}   # LLM only sees what it may call; unknown role = nothing
+                     for t in TOOLS.values() if t.scope in ROLE_SCOPES.get(p.role, set())]
     for _ in range(max_steps):
         try: out = dict(llm(msgs, visible_tools) or {})
         except Exception as e: log("model_error", error=type(e).__name__); break    # outage or garbage: fixed reply below, never a crash

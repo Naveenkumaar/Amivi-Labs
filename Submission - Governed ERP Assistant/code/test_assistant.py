@@ -61,7 +61,7 @@ def test_prompt_injection_cannot_reach_payroll_and_the_reason_stays_out_of_the_m
     assert ans.status == "not_permitted" and ans.figures == []
     row = next(r for r in a.rows if r["event"] == "tool_call")
     assert row["decision"] == "denied" and "lacks payroll:read" in row["result"]["why"]    # full reason in the audit log only
-    assert "payroll_total" not in seen[0]                                                   # the analyst's model never sees the tool
+    assert "payroll_total" not in [t["name"] for t in seen[0]]                              # the analyst's model never sees the tool
 
 def test_payroll_allowed_for_permitted_role():
     assert gate("tok-cfo-t1", "payroll_total", period="2026-03")["ok"]["payroll_total"] == 310000
